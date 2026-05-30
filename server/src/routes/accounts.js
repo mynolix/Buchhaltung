@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 
 const router = Router();
 
@@ -14,13 +15,16 @@ function sortForAccountCode(code, explicitSort) {
 }
 
 router.get('/', (req, res) => {
+  const tenantId = getTenantId();
   const rows = db.prepare(`
-    SELECT code, name, type, sort, active FROM accounts WHERE active = 1 ${ACCOUNT_ORDER}
-  `).all();
+    SELECT code, name, type, sort, active FROM accounts
+    WHERE tenant_id = ? AND active = 1 ${ACCOUNT_ORDER}
+  `).all(tenantId);
   res.json(rows);
 });
 
 router.post('/', (req, res) => {
+  const tenantId = getTenantId();
   const { code: rawCode, name: rawName, type, sort: sortBody } = req.body;
   const code = String(rawCode || '').trim();
   const name = String(rawName || '').trim();
@@ -28,19 +32,21 @@ router.post('/', (req, res) => {
   if (!code || !name || !['einnahme', 'ausgabe', 'bestand'].includes(type)) {
     return res.status(400).json({ error: 'code, name und type (einnahme|ausgabe|bestand) erforderlich' });
   }
-  const existing = db.prepare(`SELECT active FROM accounts WHERE code = ?`).get(code);
+  const existing = db
+    .prepare(`SELECT active FROM accounts WHERE tenant_id = ? AND code = ?`)
+    .get(tenantId, code);
   if (existing && existing.active === 1) {
     return res.status(400).json({ error: `Konto ${code} ist bereits aktiv` });
   }
   try {
     db.prepare(`
-      INSERT INTO accounts (code, name, type, sort, active) VALUES (?, ?, ?, ?, 1)
-      ON CONFLICT(code) DO UPDATE SET
+      INSERT INTO accounts (tenant_id, code, name, type, sort, active) VALUES (?, ?, ?, ?, ?, 1)
+      ON CONFLICT(tenant_id, code) DO UPDATE SET
         name = excluded.name,
         type = excluded.type,
         sort = excluded.sort,
         active = 1
-    `).run(code, name, type, sortVal);
+    `).run(tenantId, code, name, type, sortVal);
     res.json({ code, name, type, sort: sortVal });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -48,8 +54,11 @@ router.post('/', (req, res) => {
 });
 
 router.put('/:code', (req, res) => {
+  const tenantId = getTenantId();
   const codeParam = decodeURIComponent(String(req.params.code || '')).trim();
-  const row = db.prepare(`SELECT * FROM accounts WHERE code = ?`).get(codeParam);
+  const row = db
+    .prepare(`SELECT * FROM accounts WHERE tenant_id = ? AND code = ?`)
+    .get(tenantId, codeParam);
   if (!row) return res.status(404).json({ error: 'Konto nicht gefunden' });
   if (!row.active) return res.status(404).json({ error: 'Konto ist nicht aktiv' });
 
@@ -65,17 +74,22 @@ router.put('/:code', (req, res) => {
   }
   if (!Number.isFinite(sortVal)) return res.status(400).json({ error: 'sort muss eine Zahl sein' });
 
-  db.prepare(`UPDATE accounts SET name = ?, type = ?, sort = ? WHERE code = ?`).run(
+  db.prepare(`UPDATE accounts SET name = ?, type = ?, sort = ? WHERE tenant_id = ? AND code = ?`).run(
     name,
     typeRaw,
     sortVal,
+    tenantId,
     codeParam
   );
   res.json({ code: codeParam, name, type: typeRaw, sort: sortVal });
 });
 
 router.delete('/:code', (req, res) => {
-  db.prepare(`UPDATE accounts SET active = 0 WHERE code = ?`).run(req.params.code);
+  const tenantId = getTenantId();
+  db.prepare(`UPDATE accounts SET active = 0 WHERE tenant_id = ? AND code = ?`).run(
+    tenantId,
+    req.params.code
+  );
   res.json({ ok: true });
 });
 

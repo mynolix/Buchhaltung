@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { getDebitorKontoForKunde } from './customerMasterService.js';
 import { loadDatevSettings } from './datevSettings.js';
 import { round2 } from './pdfReportShared.js';
@@ -280,6 +281,7 @@ function buildExtfHeader(settings, from, to) {
 export function buildDatevBuchungsstapel({ from, to }) {
   if (!from || !to) throw new Error('from und to erforderlich');
 
+  const tenantId = getTenantId();
   const settings = loadDatevSettings();
   const rows = [];
   let seq = 0;
@@ -296,11 +298,11 @@ export function buildDatevBuchungsstapel({ from, to }) {
     JOIN invoices i ON i.id = p.invoice_id
     JOIN tax_codes t ON t.code = i.tax_code
     JOIN banks b ON b.id = p.bank_id
-    WHERE p.datum >= ? AND p.datum <= ?
+    WHERE p.tenant_id = ? AND p.datum >= ? AND p.datum <= ?
     ORDER BY p.datum, p.id
   `
     )
-    .all(from, to);
+    .all(tenantId, from, to);
 
   for (const p of payments) {
     const ratio = p.inv_brutto > 0 ? p.brutto / p.inv_brutto : 1;
@@ -326,11 +328,11 @@ export function buildDatevBuchungsstapel({ from, to }) {
     FROM direct_incomes d
     JOIN banks b ON b.id = d.bank_id
     JOIN tax_codes t ON t.code = d.tax_code
-    WHERE d.datum >= ? AND d.datum <= ?
+    WHERE d.tenant_id = ? AND d.datum >= ? AND d.datum <= ?
     ORDER BY d.datum, d.id
   `
     )
-    .all(from, to);
+    .all(tenantId, from, to);
 
   for (const d of directs) {
     addPaymentBooking(rows, seq++, settings, {
@@ -355,11 +357,11 @@ export function buildDatevBuchungsstapel({ from, to }) {
     FROM expenses e
     JOIN banks b ON b.id = e.bank_id
     JOIN tax_codes t ON t.code = e.tax_code
-    WHERE e.datum >= ? AND e.datum <= ?
+    WHERE e.tenant_id = ? AND e.datum >= ? AND e.datum <= ?
     ORDER BY e.datum, e.id
   `
     )
-    .all(from, to);
+    .all(tenantId, from, to);
 
   for (const e of expenses) {
     addExpenseBooking(rows, seq++, settings, {

@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 
 const DEFAULTS = {
   datev_berater_nr: '1001',
@@ -15,7 +16,7 @@ const DEFAULTS = {
 };
 
 export function loadDatevSettings() {
-  const rows = db.prepare(`SELECT key, value FROM settings`).all();
+  const rows = db.prepare(`SELECT key, value FROM settings WHERE tenant_id = ?`).all(getTenantId());
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return { ...DEFAULTS, ...map };
 }

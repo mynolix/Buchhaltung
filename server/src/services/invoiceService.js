@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { toEur, round2 } from './exchangeRate.js';
 
 export async function createInvoice(payload) {
@@ -41,12 +42,14 @@ export async function createInvoice(payload) {
   const netto = isUst ? round2(betrag_brutto_eur / (1 + tax.rate)) : betrag_brutto_eur;
   const ust = isUst ? round2(betrag_brutto_eur - netto) : 0;
 
+  const tenantId = getTenantId();
   const info = db.prepare(`
     INSERT INTO invoices
-      (rechnungsnummer, kunde, rechnungsdatum, leistungsdatum, account_code, tax_code,
+      (tenant_id, rechnungsnummer, kunde, rechnungsdatum, leistungsdatum, account_code, tax_code,
        currency, betrag_original, exchange_rate, betrag_brutto_eur, betrag_netto_eur, ust_eur, notiz)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
+    tenantId,
     rechnungsnummer,
     kunde,
     rechnungsdatum,
@@ -62,11 +65,12 @@ export async function createInvoice(payload) {
     notiz || null
   );
 
-  return db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(info.lastInsertRowid);
+  return db.prepare(`SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`).get(info.lastInsertRowid, tenantId);
 }
 
 export async function updateInvoice(id, payload) {
-  const existing = db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(id);
+  const tenantId = getTenantId();
+  const existing = db.prepare(`SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`).get(id, tenantId);
   if (!existing) throw Object.assign(new Error('nicht gefunden'), { status: 404 });
 
   const merged = { ...existing, ...payload };
@@ -87,7 +91,7 @@ export async function updateInvoice(id, payload) {
       rechnungsnummer = ?, kunde = ?, rechnungsdatum = ?, leistungsdatum = ?,
       account_code = ?, tax_code = ?, currency = ?, betrag_original = ?,
       exchange_rate = ?, betrag_brutto_eur = ?, betrag_netto_eur = ?, ust_eur = ?, notiz = ?
-    WHERE id = ?
+    WHERE id = ? AND tenant_id = ?
   `).run(
     merged.rechnungsnummer,
     merged.kunde,
@@ -102,8 +106,9 @@ export async function updateInvoice(id, payload) {
     netto,
     ust,
     merged.notiz || null,
-    id
+    id,
+    tenantId
   );
 
-  return db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(id);
+  return db.prepare(`SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`).get(id, tenantId);
 }

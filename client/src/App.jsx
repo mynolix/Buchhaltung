@@ -1,6 +1,9 @@
 import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
 import { FilterYearProvider } from './FilterYearContext.jsx';
+import { useAuth } from './auth/AuthContext.jsx';
 import SidebarYearFilter from './components/SidebarYearFilter.jsx';
+import Topbar from './components/Topbar.jsx';
+import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Expenses from './pages/Expenses.jsx';
 import Invoices from './pages/Invoices.jsx';
@@ -9,8 +12,12 @@ import DirectIncomes from './pages/DirectIncomes.jsx';
 import Report from './pages/Report.jsx';
 import Customers from './pages/Customers.jsx';
 import Settings from './pages/Settings.jsx';
+import ChecklistNotes from './pages/ChecklistNotes.jsx';
+import Girostar from './pages/Girostar.jsx';
+import Users from './pages/Users.jsx';
+import Tenants from './pages/Tenants.jsx';
 
-const navItems = [
+const baseNav = [
   { to: '/', label: 'Dashboard' },
   { to: '/belegerfassung', label: 'Belegerfassung' },
   {
@@ -20,7 +27,9 @@ const navItems = [
   },
   { to: '/kunden', label: 'Kunden' },
   { to: '/zahlungen', label: 'Zahlungseingänge' },
+  { to: '/girostar', label: 'Girostar' },
   { to: '/euer', label: 'EÜR-Bericht' },
+  { to: '/notizen', label: "Notizen/Todo's" },
   { to: '/einstellungen', label: 'Einstellungen' }
 ];
 
@@ -60,6 +69,25 @@ function NavItem({ item }) {
 }
 
 export default function App() {
+  const { user, loading, isOwner, isAdmin } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="app-loading">
+        <div className="spinner" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Login />;
+  }
+
+  const adminNav = [];
+  if (isOwner) adminNav.push({ to: '/benutzer', label: 'Benutzer' });
+  if (isAdmin) adminNav.push({ to: '/mandanten', label: 'Mandanten' });
+  const navItems = [...baseNav, ...adminNav];
+
   return (
     <FilterYearProvider>
       <div className="min-h-screen flex">
@@ -73,26 +101,31 @@ export default function App() {
               <NavItem key={item.to || item.label} item={item} />
             ))}
           </nav>
-          <div className="nav-footer">
-            Zufluss-/Abflussprinzip · §4 III EStG
-          </div>
+          <div className="nav-footer">Zufluss-/Abflussprinzip · §4 III EStG</div>
         </aside>
 
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/belegerfassung" element={<Expenses />} />
-            <Route path="/ausgaben" element={<Navigate to="/belegerfassung" replace />} />
-            <Route path="/rechnungen" element={<Invoices />} />
-            <Route path="/rechnungen/umsaetze-ohne-rechnung" element={<DirectIncomes />} />
-            <Route path="/einnahmen" element={<Navigate to="/rechnungen" replace />} />
-            <Route path="/kunden" element={<Customers />} />
-            <Route path="/zahlungen" element={<Payments />} />
-            <Route path="/euer" element={<Report />} />
-            <Route path="/einstellungen" element={<Settings />} />
-            <Route path="*" element={<Navigate to="/" />} />
-          </Routes>
-        </main>
+        <div className="app-body">
+          <Topbar />
+          <main className="main-content">
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/belegerfassung" element={<Expenses />} />
+              <Route path="/ausgaben" element={<Navigate to="/belegerfassung" replace />} />
+              <Route path="/rechnungen" element={<Invoices />} />
+              <Route path="/rechnungen/umsaetze-ohne-rechnung" element={<DirectIncomes />} />
+              <Route path="/einnahmen" element={<Navigate to="/rechnungen" replace />} />
+              <Route path="/kunden" element={<Customers />} />
+              <Route path="/zahlungen" element={<Payments />} />
+              <Route path="/girostar" element={<Girostar />} />
+              <Route path="/euer" element={<Report />} />
+              <Route path="/notizen" element={<ChecklistNotes />} />
+              <Route path="/einstellungen" element={<Settings />} />
+              {isOwner && <Route path="/benutzer" element={<Users />} />}
+              {isAdmin && <Route path="/mandanten" element={<Tenants />} />}
+              <Route path="*" element={<Navigate to="/" />} />
+            </Routes>
+          </main>
+        </div>
       </div>
     </FilterYearProvider>
   );

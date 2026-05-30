@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { normalizeCurrency } from '../constants/currencies.js';
 import { createExpense } from './expenseService.js';
 import { guessDelimiter, parseCsv } from './csvParseSimple.js';
@@ -14,8 +15,10 @@ import { resolveBankId } from './importBank.js';
 
 function validateAusgabenKonto(code) {
   const acc = db
-    .prepare(`SELECT code FROM accounts WHERE code = ? AND type = 'ausgabe' AND active = 1`)
-    .get(code);
+    .prepare(
+      `SELECT code FROM accounts WHERE tenant_id = ? AND code = ? AND type = 'ausgabe' AND active = 1`
+    )
+    .get(getTenantId(), code);
   if (!acc) throw new Error(`Sachkonto ${code} ist kein aktives Ausgabenkonto`);
 }
 

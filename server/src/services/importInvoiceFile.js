@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { createInvoice } from './invoiceService.js';
 import { guessDelimiter, parseCsv } from './csvParseSimple.js';
 import {
@@ -13,8 +14,10 @@ import {
 
 function validateErloesKonto(code) {
   const acc = db
-    .prepare(`SELECT code FROM accounts WHERE code = ? AND type = 'einnahme' AND active = 1`)
-    .get(code);
+    .prepare(
+      `SELECT code FROM accounts WHERE tenant_id = ? AND code = ? AND type = 'einnahme' AND active = 1`
+    )
+    .get(getTenantId(), code);
   if (!acc) throw new Error(`Sachkonto ${code} ist kein aktives Einnahmenkonto`);
 }
 

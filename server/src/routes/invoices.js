@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { toEur } from '../services/exchangeRate.js';
 import { createInvoice, updateInvoice } from '../services/invoiceService.js';
 import {
@@ -27,8 +28,8 @@ router.get('/years', (req, res) => {
 
 router.get('/', (req, res) => {
   const { from, to, q } = req.query;
-  const where = [];
-  const params = [];
+  const where = ['i.tenant_id = ?'];
+  const params = [getTenantId()];
   if (from) {
     where.push('i.rechnungsdatum >= ?');
     params.push(from);
@@ -49,7 +50,7 @@ router.get('/', (req, res) => {
       COALESCE((SELECT SUM(p.betrag_eur) FROM payments p WHERE p.invoice_id = i.id), 0) AS gezahlt_eur,
       (i.betrag_brutto_eur - COALESCE((SELECT SUM(p.betrag_eur) FROM payments p WHERE p.invoice_id = i.id), 0)) AS offen_eur
     FROM invoices i
-    JOIN accounts a   ON a.code = i.account_code
+    JOIN accounts a   ON a.code = i.account_code AND a.tenant_id = i.tenant_id
     JOIN tax_codes t  ON t.code = i.tax_code
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY i.rechnungsdatum DESC, i.id DESC
@@ -87,15 +88,18 @@ router.post('/import', upload.single('file'), async (req, res) => {
 });
 
 router.get('/:id(\\d+)', (req, res) => {
-  const inv = db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(req.params.id);
+  const tenantId = getTenantId();
+  const inv = db
+    .prepare(`SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`)
+    .get(req.params.id, tenantId);
   if (!inv) return res.status(404).json({ error: 'nicht gefunden' });
   const payments = db
     .prepare(`
     SELECT p.*, b.name AS bank_name FROM payments p
     JOIN banks b ON b.id = p.bank_id
-    WHERE p.invoice_id = ? ORDER BY p.datum
+    WHERE p.invoice_id = ? AND p.tenant_id = ? ORDER BY p.datum
   `)
-    .all(req.params.id);
+    .all(req.params.id, tenantId);
   res.json({ ...inv, payments });
 });
 
@@ -119,7 +123,7 @@ router.put('/:id(\\d+)', async (req, res) => {
 });
 
 router.delete('/:id(\\d+)', (req, res) => {
-  db.prepare(`DELETE FROM invoices WHERE id = ?`).run(req.params.id);
+  db.prepare(`DELETE FROM invoices WHERE id = ? AND tenant_id = ?`).run(req.params.id, getTenantId());
   res.json({ ok: true });
 });
 
@@ -135,7 +139,10 @@ router.post('/:id(\\d+)/payments/quick', async (req, res) => {
 
 router.post('/:id(\\d+)/payments', async (req, res) => {
   try {
-    const invoice = db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(req.params.id);
+    const tenantId = getTenantId();
+    const invoice = db
+      .prepare(`SELECT * FROM invoices WHERE id = ? AND tenant_id = ?`)
+      .get(req.params.id, tenantId);
     if (!invoice) return res.status(404).json({ error: 'Rechnung nicht gefunden' });
 
     const { datum, bank_id, currency = 'EUR', betrag_original, notiz } = req.body;
@@ -147,10 +154,11 @@ router.post('/:id(\\d+)/payments', async (req, res) => {
 
     const info = db
       .prepare(`
-      INSERT INTO payments (invoice_id, datum, bank_id, currency, betrag_original, exchange_rate, betrag_eur, notiz)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO payments (tenant_id, invoice_id, datum, bank_id, currency, betrag_original, exchange_rate, betrag_eur, notiz)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
       .run(
+        tenantId,
         req.params.id,
         datum,
         bank_id,
@@ -161,16 +169,17 @@ router.post('/:id(\\d+)/payments', async (req, res) => {
         notiz || null
       );
 
-    res.json(db.prepare(`SELECT * FROM payments WHERE id = ?`).get(info.lastInsertRowid));
+    res.json(db.prepare(`SELECT * FROM payments WHERE id = ? AND tenant_id = ?`).get(info.lastInsertRowid, tenantId));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
 });
 
 router.delete('/:id(\\d+)/payments/:paymentId(\\d+)', (req, res) => {
-  db.prepare(`DELETE FROM payments WHERE id = ? AND invoice_id = ?`).run(
+  db.prepare(`DELETE FROM payments WHERE id = ? AND invoice_id = ? AND tenant_id = ?`).run(
     req.params.paymentId,
-    req.params.id
+    req.params.id,
+    getTenantId()
   );
   res.json({ ok: true });
 });

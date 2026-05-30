@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { db } from '../db.js';
-import { createExpense, updateExpense } from '../services/expenseService.js';
+import { getTenantId } from '../auth/context.js';
+import { createExpense, updateExpense, deleteExpensesByYear } from '../services/expenseService.js';
 import {
   runExpenseImport,
   AusgabenVorlageHeaders
@@ -21,8 +22,8 @@ router.get('/years', (req, res) => {
 
 router.get('/', (req, res) => {
   const { from, to, q } = req.query;
-  const where = [];
-  const params = [];
+  const where = ['e.tenant_id = ?'];
+  const params = [getTenantId()];
   if (from) {
     where.push('e.datum >= ?');
     params.push(from);
@@ -39,7 +40,7 @@ router.get('/', (req, res) => {
     SELECT e.*, b.name AS bank_name, a.name AS account_name, t.label AS tax_label
     FROM expenses e
     JOIN banks b      ON b.id   = e.bank_id
-    JOIN accounts a   ON a.code = e.account_code
+    JOIN accounts a   ON a.code = e.account_code AND a.tenant_id = e.tenant_id
     JOIN tax_codes t  ON t.code = e.tax_code
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY e.datum DESC, e.id DESC
@@ -68,8 +69,19 @@ router.post('/import', upload.single('file'), async (req, res) => {
   }
 });
 
+/** DELETE /api/expenses/by-year/2025 — alle Belege mit Belegdatum in diesem Jahr */
+router.delete('/by-year/:year(\\d{4})', (req, res) => {
+  try {
+    res.json(deleteExpensesByYear(req.params.year));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 router.get('/:id(\\d+)', (req, res) => {
-  const row = db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(req.params.id);
+  const row = db
+    .prepare(`SELECT * FROM expenses WHERE id = ? AND tenant_id = ?`)
+    .get(req.params.id, getTenantId());
   if (!row) return res.status(404).json({ error: 'nicht gefunden' });
   res.json(row);
 });
@@ -97,7 +109,7 @@ router.put('/:id(\\d+)', async (req, res) => {
 });
 
 router.delete('/:id(\\d+)', (req, res) => {
-  db.prepare(`DELETE FROM expenses WHERE id = ?`).run(req.params.id);
+  db.prepare(`DELETE FROM expenses WHERE id = ? AND tenant_id = ?`).run(req.params.id, getTenantId());
   res.json({ ok: true });
 });
 

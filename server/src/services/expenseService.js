@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { normalizeCurrency } from '../constants/currencies.js';
 import { toEur, round2 } from './exchangeRate.js';
 
@@ -44,13 +45,15 @@ export async function createExpense(payload) {
   const netto = isVorsteuer ? round2(betrag_brutto_eur / (1 + tax.rate)) : betrag_brutto_eur;
   const vorsteuer = isVorsteuer ? round2(betrag_brutto_eur - netto) : 0;
 
+  const tenantId = getTenantId();
   const info = db.prepare(`
     INSERT INTO expenses
-      (datum, buchungstext, bank_id, account_code, tax_code, currency, betrag_original,
+      (tenant_id, datum, buchungstext, bank_id, account_code, tax_code, currency, betrag_original,
        exchange_rate, betrag_brutto_eur, betrag_netto_eur, vorsteuer_eur, beleg_nr, notiz,
        lieferant, kreditor_konto)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
+    tenantId,
     datum,
     buchungstext,
     bid,
@@ -68,11 +71,12 @@ export async function createExpense(payload) {
     kreditor_konto?.trim() || null
   );
 
-  return db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(info.lastInsertRowid);
+  return db.prepare(`SELECT * FROM expenses WHERE id = ? AND tenant_id = ?`).get(info.lastInsertRowid, tenantId);
 }
 
 export async function updateExpense(id, payload) {
-  const existing = db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(id);
+  const tenantId = getTenantId();
+  const existing = db.prepare(`SELECT * FROM expenses WHERE id = ? AND tenant_id = ?`).get(id, tenantId);
   if (!existing) throw Object.assign(new Error('nicht gefunden'), { status: 404 });
 
   const merged = { ...existing, ...payload };
@@ -95,7 +99,7 @@ export async function updateExpense(id, payload) {
       currency = ?, betrag_original = ?, exchange_rate = ?,
       betrag_brutto_eur = ?, betrag_netto_eur = ?, vorsteuer_eur = ?,
       beleg_nr = ?, notiz = ?, lieferant = ?, kreditor_konto = ?
-    WHERE id = ?
+    WHERE id = ? AND tenant_id = ?
   `).run(
     merged.datum,
     merged.buchungstext,
@@ -112,8 +116,37 @@ export async function updateExpense(id, payload) {
     merged.notiz || null,
     merged.lieferant?.trim() || null,
     merged.kreditor_konto?.trim() || null,
-    id
+    id,
+    tenantId
   );
 
-  return db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(id);
+  return db.prepare(`SELECT * FROM expenses WHERE id = ? AND tenant_id = ?`).get(id, tenantId);
+}
+
+/** Alle Belege (Ausgaben) mit Belegdatum im Kalenderjahr löschen. */
+export function deleteExpensesByYear(year) {
+  const y = Number(year);
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) {
+    throw new Error('Jahr ungültig (2000–2100)');
+  }
+  const tenantId = getTenantId();
+  const count = db
+    .prepare(
+      `
+    SELECT COUNT(*) AS n FROM expenses
+    WHERE tenant_id = ? AND datum IS NOT NULL AND TRIM(datum) != ''
+      AND CAST(strftime('%Y', datum) AS INTEGER) = ?
+  `
+    )
+    .get(tenantId, y).n;
+  if (count > 0) {
+    db.prepare(
+      `
+      DELETE FROM expenses
+      WHERE tenant_id = ? AND datum IS NOT NULL AND TRIM(datum) != ''
+        AND CAST(strftime('%Y', datum) AS INTEGER) = ?
+    `
+    ).run(tenantId, y);
+  }
+  return { year: y, deleted: count };
 }

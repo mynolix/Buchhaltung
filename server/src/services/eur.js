@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { listDirectIncomesForEur } from './directIncomeService.js';
 
 /**
@@ -10,6 +11,7 @@ import { listDirectIncomesForEur } from './directIncomeService.js';
  *   ust_anteil = ust_eur_invoice * (payment.betrag_eur / brutto_eur_invoice)
  */
 export function buildEurReport({ from, to }) {
+  const tenantId = getTenantId();
   // Einnahmen: payments * (invoice.account, invoice.tax)
   const paymentEarningsRows = db.prepare(`
     SELECT
@@ -31,11 +33,11 @@ export function buildEurReport({ from, to }) {
       i.kunde
     FROM payments p
     JOIN invoices i ON i.id = p.invoice_id
-    JOIN accounts a ON a.code = i.account_code
+    JOIN accounts a ON a.code = i.account_code AND a.tenant_id = i.tenant_id
     JOIN tax_codes t ON t.code = i.tax_code
-    WHERE p.datum >= ? AND p.datum <= ?
+    WHERE p.tenant_id = ? AND p.datum >= ? AND p.datum <= ?
     ORDER BY p.datum, p.id
-  `).all(from, to);
+  `).all(tenantId, from, to);
 
   const directRows = listDirectIncomesForEur(from, to);
   const earningsRows = [...paymentEarningsRows, ...directRows];
@@ -56,11 +58,11 @@ export function buildEurReport({ from, to }) {
       e.betrag_netto_eur,
       e.vorsteuer_eur
     FROM expenses e
-    JOIN accounts a ON a.code = e.account_code
+    JOIN accounts a ON a.code = e.account_code AND a.tenant_id = e.tenant_id
     JOIN tax_codes t ON t.code = e.tax_code
-    WHERE e.datum >= ? AND e.datum <= ?
+    WHERE e.tenant_id = ? AND e.datum >= ? AND e.datum <= ?
     ORDER BY e.datum, e.id
-  `).all(from, to);
+  `).all(tenantId, from, to);
 
   const einnahmen = groupBy(earningsRows, (r) => `${r.account_code}|${r.tax_code}`).map((g) => {
     const first = g.items[0];
@@ -138,7 +140,7 @@ function sum(arr, fn) { return arr.reduce((s, x) => s + (fn(x) || 0), 0); }
 function round2(x) { return Math.round((x + Number.EPSILON) * 100) / 100; }
 
 function readFirma() {
-  const rows = db.prepare(`SELECT key, value FROM settings`).all();
+  const rows = db.prepare(`SELECT key, value FROM settings WHERE tenant_id = ?`).all(getTenantId());
   const out = {};
   for (const r of rows) out[r.key] = r.value;
   return out;

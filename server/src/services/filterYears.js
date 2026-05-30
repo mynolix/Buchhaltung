@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 
 function validYears(rows) {
   return rows
@@ -14,11 +15,11 @@ export function listExpenseYears() {
         `
     SELECT DISTINCT CAST(strftime('%Y', datum) AS INTEGER) AS year
     FROM expenses
-    WHERE datum IS NOT NULL AND TRIM(datum) != ''
+    WHERE tenant_id = ? AND datum IS NOT NULL AND TRIM(datum) != ''
     ORDER BY year DESC
   `
       )
-      .all()
+      .all(getTenantId())
   );
 }
 
@@ -30,11 +31,11 @@ export function listInvoiceYears() {
         `
     SELECT DISTINCT CAST(strftime('%Y', rechnungsdatum) AS INTEGER) AS year
     FROM invoices
-    WHERE rechnungsdatum IS NOT NULL AND TRIM(rechnungsdatum) != ''
+    WHERE tenant_id = ? AND rechnungsdatum IS NOT NULL AND TRIM(rechnungsdatum) != ''
     ORDER BY year DESC
   `
       )
-      .all()
+      .all(getTenantId())
   );
 }
 
@@ -50,21 +51,21 @@ export function listEurYears() {
     SELECT year FROM (
       SELECT DISTINCT CAST(strftime('%Y', p.datum) AS INTEGER) AS year
       FROM payments p
-      WHERE p.datum IS NOT NULL AND TRIM(p.datum) != ''
+      WHERE p.tenant_id = ? AND p.datum IS NOT NULL AND TRIM(p.datum) != ''
       UNION
       SELECT DISTINCT CAST(strftime('%Y', d.datum) AS INTEGER) AS year
       FROM direct_incomes d
-      WHERE d.datum IS NOT NULL AND TRIM(d.datum) != ''
+      WHERE d.tenant_id = ? AND d.datum IS NOT NULL AND TRIM(d.datum) != ''
       UNION
       SELECT DISTINCT CAST(strftime('%Y', e.datum) AS INTEGER) AS year
       FROM expenses e
-      WHERE e.datum IS NOT NULL AND TRIM(e.datum) != ''
+      WHERE e.tenant_id = ? AND e.datum IS NOT NULL AND TRIM(e.datum) != ''
     )
     WHERE year IS NOT NULL
     ORDER BY year DESC
   `
       )
-      .all()
+      .all(getTenantId(), getTenantId(), getTenantId())
   );
 }
 
@@ -77,19 +78,19 @@ export function listPaymentYears() {
     SELECT year FROM (
       SELECT DISTINCT CAST(strftime('%Y', i.rechnungsdatum) AS INTEGER) AS year
       FROM invoices i
-      WHERE i.rechnungsdatum IS NOT NULL AND TRIM(i.rechnungsdatum) != ''
+      WHERE i.tenant_id = ? AND i.rechnungsdatum IS NOT NULL AND TRIM(i.rechnungsdatum) != ''
         AND (i.betrag_brutto_eur - COALESCE(
           (SELECT SUM(p.betrag_eur) FROM payments p WHERE p.invoice_id = i.id), 0
         )) > 0.005
       UNION
       SELECT DISTINCT CAST(strftime('%Y', d.datum) AS INTEGER) AS year
       FROM direct_incomes d
-      WHERE d.datum IS NOT NULL AND TRIM(d.datum) != ''
+      WHERE d.tenant_id = ? AND d.datum IS NOT NULL AND TRIM(d.datum) != ''
     )
     WHERE year IS NOT NULL
     ORDER BY year DESC
   `
       )
-      .all()
+      .all(getTenantId(), getTenantId())
   );
 }

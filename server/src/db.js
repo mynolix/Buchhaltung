@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { migrateCurrencyAddTry } from './db/migrateCurrencyTry.js';
 import { migrateDatev } from './db/migrateDatev.js';
+import { migrateChecklistNotes } from './db/migrateChecklistNotes.js';
+import { migrateTenancy } from './db/migrateTenancy.js';
+import { migrateAccountsPerTenant } from './db/migrateAccountsPerTenant.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -164,5 +167,12 @@ function migrateBanksDropNameUnique() {
 migrateBanksDropNameUnique();
 migrateCurrencyAddTry(db);
 migrateDatev(db);
+migrateChecklistNotes(db);
+
+/** ID des Default-Mandanten (für Migration bestehender Daten + Erst-Setup). */
+export const DEFAULT_TENANT_ID = migrateTenancy(db);
+
+// Kontenrahmen mandantenbezogen machen (nach Tenancy-Grundmigration).
+migrateAccountsPerTenant(db);
 
 export default db;

@@ -41,13 +41,13 @@
   }
 
   .nav-year-select-inline {
-    @apply inline-block w-[3.25rem] min-w-0 rounded border border-white/30 bg-white/10 px-1 py-0 text-[11px] font-semibold leading-tight text-white;
+    @apply inline-block w-[4.5rem] min-w-0 rounded border border-white/30 bg-white/10 px-1.5 py-0.5 text-[12px] font-semibold leading-tight text-white;
     @apply hover:border-white/45 hover:bg-white/15 focus:border-brand-300 focus:outline-none focus:ring-1 focus:ring-brand-400/60;
     vertical-align: baseline;
   }
 
   .nav-year-select-inline option {
-    @apply text-slate-900 bg-white text-xs;
+    @apply text-slate-900 bg-white text-[13px];
   }
 
   .nav-group {
@@ -239,5 +239,231 @@
 
   .progress-fill {
     @apply h-full bg-brand-600 rounded-full;
+  }
+}
+
+@layer components {
+  /* === Layout: Topbar + Body === */
+  .app-body {
+    @apply flex-1 flex flex-col min-w-0;
+  }
+
+  .app-loading {
+    @apply min-h-screen flex items-center justify-center bg-surface;
+  }
+
+  .spinner {
+    @apply w-10 h-10 rounded-full border-4 border-slate-200;
+    border-top-color: #2563eb;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .topbar {
+    @apply flex items-center justify-between gap-4 px-6 h-14 bg-white border-b-2 border-slate-200 shadow-sm shrink-0;
+  }
+
+  .topbar-tenant {
+    @apply flex items-center gap-2 min-w-0;
+  }
+
+  .topbar-tenant-label {
+    @apply text-[10px] font-bold uppercase tracking-wider text-slate-400;
+  }
+
+  .topbar-tenant-name {
+    @apply text-sm font-bold text-slate-800 truncate;
+  }
+
+  .topbar-account {
+    @apply relative;
+  }
+
+  .account-trigger {
+    @apply flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100 transition-colors;
+  }
+
+  .account-avatar {
+    @apply inline-flex items-center justify-center w-8 h-8 rounded-full bg-brand-600 text-white text-xs font-bold;
+  }
+
+  .account-meta {
+    @apply hidden sm:flex flex-col items-start leading-tight;
+  }
+
+  .account-name {
+    @apply text-sm font-semibold text-slate-800;
+  }
+
+  .account-role {
+    @apply text-[10px] uppercase tracking-wide text-slate-400;
+  }
+
+  .account-caret {
+    @apply text-slate-400 text-xs;
+  }
+
+  .account-menu {
+    @apply absolute right-0 mt-2 w-56 rounded-xl border-2 border-slate-200 bg-white shadow-lg overflow-hidden z-30;
+  }
+
+  .account-menu-head {
+    @apply px-4 py-3 border-b border-slate-100 bg-slate-50;
+  }
+
+  .account-email {
+    @apply text-xs text-slate-500 truncate;
+  }
+
+  .account-menu-item {
+    @apply block w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-100 transition-colors;
+  }
+
+  .account-menu-item-danger {
+    @apply text-rose-700 hover:bg-rose-50;
+  }
+
+  /* === Login === */
+  .login-screen {
+    @apply min-h-screen flex items-center justify-center p-4;
+    background: linear-gradient(135deg, #0f172a 0%, #172554 60%, #1e3a8a 100%);
+  }
+
+  .login-card {
+    @apply w-full max-w-md rounded-2xl bg-white shadow-2xl p-8;
+  }
+
+  .login-brand {
+    @apply flex items-center gap-3 mb-6;
+  }
+
+  .login-logo {
+    @apply inline-flex items-center justify-center w-12 h-12 rounded-xl bg-brand-600 text-white text-2xl font-bold;
+  }
+
+  .login-title {
+    @apply text-xl font-bold text-slate-900 tracking-tight;
+  }
+
+  .login-subtitle {
+    @apply text-xs text-slate-500;
+  }
+
+  .login-form {
+    @apply flex flex-col gap-4;
+  }
+
+  .login-label {
+    @apply block text-xs font-bold text-slate-700 uppercase tracking-wide;
+  }
+
+  .login-input {
+    @apply mt-1 w-full rounded-lg border-2 border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900;
+    @apply hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100;
+  }
+
+  .login-error {
+    @apply rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700;
+  }
+
+  .login-button {
+    @apply w-full rounded-lg bg-brand-600 text-white py-2.5 text-sm font-semibold shadow-md;
+    @apply hover:bg-brand-700 active:bg-brand-800 disabled:opacity-60 transition-colors;
+  }
+
+  .login-footer {
+    @apply mt-6 text-center text-xs text-slate-400;
+  }
+
+  /* === Verwaltungsseiten (Benutzer / Mandanten) === */
+  .page {
+    @apply max-w-5xl;
+  }
+
+  .page-subtitle {
+    @apply text-sm text-slate-600 mt-1;
+  }
+
+  .card-title {
+    @apply text-base font-bold text-slate-800 mb-4;
+  }
+
+  /* Padding-Variante der Karte für Formular-/Tabellenblöcke */
+  .page .card {
+    @apply p-5 mb-6;
+  }
+
+  .form-grid {
+    @apply grid grid-cols-1 sm:grid-cols-2 gap-4;
+  }
+
+  .form-grid-1 {
+    @apply grid grid-cols-1 gap-4;
+  }
+
+  .field {
+    @apply flex flex-col gap-1 text-xs font-bold text-slate-700 uppercase tracking-wide;
+  }
+
+  .field .input {
+    @apply font-normal normal-case tracking-normal;
+  }
+
+  .form-actions {
+    @apply sm:col-span-2 flex items-center justify-end gap-2;
+  }
+
+  .data-table {
+    @apply w-full text-sm;
+  }
+
+  .data-table thead th {
+    @apply text-left text-xs font-bold text-slate-600 uppercase tracking-wide px-3 py-2 border-b-2 border-slate-200;
+  }
+
+  .data-table tbody td {
+    @apply px-3 py-2.5 border-b border-slate-100 text-slate-700;
+  }
+
+  .text-right {
+    text-align: right;
+  }
+
+  .badge {
+    @apply inline-block rounded-full bg-brand-100 text-brand-800 px-2 py-0.5 text-xs font-semibold;
+  }
+
+  .btn-link {
+    @apply text-brand-700 font-semibold hover:underline text-sm mr-3;
+  }
+
+  .btn-link-danger {
+    @apply text-rose-700 hover:text-rose-900;
+  }
+
+  .alert {
+    @apply rounded-lg px-4 py-2.5 text-sm mb-4;
+  }
+
+  .alert-error {
+    @apply bg-rose-50 border border-rose-200 text-rose-700;
+  }
+
+  .alert-success {
+    @apply bg-emerald-50 border border-emerald-200 text-emerald-700;
+  }
+
+  /* === Modal === */
+  .modal-overlay {
+    @apply fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-40;
+  }
+
+  .modal {
+    @apply w-full max-w-md rounded-2xl bg-white shadow-2xl p-6;
   }
 }

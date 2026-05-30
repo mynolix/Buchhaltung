@@ -1,6 +1,58 @@
 # Buchhaltung (EÜR · SKR03)
 
-Lokale SQLite-App mit React-Client und Express-API.
+Mehrmandantenfähige SQLite-App mit React-Client und Express-API, mit Login und strikter Datentrennung pro Mandant.
+
+## Installation (Ubuntu 24.04 / Node 20–25)
+
+Das frühere Installationsproblem unter Node 24/25 lag an `better-sqlite3` (natives Modul). Es ist jetzt auf eine Version mit Prebuilt-Binaries für aktuelle Node-Versionen aktualisiert. Empfohlen wird dennoch **Node 22 LTS** (siehe `.nvmrc`).
+
+```bash
+# Node per nvm (empfohlen)
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+nvm install 22 && nvm use 22
+
+# Falls better-sqlite3 doch kompiliert werden muss (kein Prebuilt vorhanden):
+sudo apt-get update && sudo apt-get install -y build-essential python3
+
+# Projekt installieren
+git clone <REPO-URL> buchhaltung && cd buchhaltung
+npm run install:all     # installiert root, server und client
+
+# Starten (Server + Client gleichzeitig)
+npm run dev
+```
+
+- Server: Port **4000**, Client (Vite): Port **5173** (Proxy `/api` → 4000).
+- Bei Node-25-Warnung (`EBADENGINE`): unkritisch — die App läuft, empfohlen ist 22 LTS.
+
+## Anmeldung & Erst-Start
+
+Beim ersten Start wird automatisch ein **Administrator-Zugang** angelegt und **einmalig im Server-Log** ausgegeben:
+
+```
+ERSTER START — Administrator-Zugang wurde angelegt:
+  E-Mail:   admin@buchhaltung.local
+  Passwort: <Zufallspasswort>
+```
+
+- Eigene Erst-Zugangsdaten setzbar über Umgebungsvariablen `ADMIN_EMAIL` und `ADMIN_PASSWORD`.
+- Passwort nach dem ersten Login über das Benutzer-Menü (oben rechts) → **Passwort ändern**.
+- Passwörter werden mit **bcrypt** gehasht; Sitzungen laufen über serverseitige Tokens in einer httpOnly-Cookie (revozierbar, 30 Tage gleitend).
+- Hinter HTTPS zusätzlich `COOKIE_SECURE=1` setzen.
+
+## Mehrmandantenfähigkeit (strikte Datentrennung)
+
+- **1 Benutzer = 1 Mandant**, mehrere Benutzer können demselben Mandanten zugeordnet sein.
+- Alle wirtschaftlichen/persönlichen Daten (Belege, Rechnungen, Zahlungen, sonstige Zuflüsse, Kunden, Banken, Firmen-/DATEV-Einstellungen, Notizen, Berichte, Exporte) sind **pro Mandant strikt getrennt** — kein Benutzer sieht jemals Daten eines anderen Mandanten. Durchgesetzt serverseitig über einen erzwungenen Mandantenkontext (`tenant_id`-Filter auf jeder Query, fail-closed ohne Anmeldung).
+- **Geteilte Stammdaten (global):** SKR03-Kontenrahmen, Steuersätze und EZB-Wechselkurse. Dies sind Standard-Referenzdaten und enthalten keine Mandantendaten.
+- **Rollen:**
+  - `admin` — Mandantenübergreifend; legt neue **Mandanten** an (Menü „Mandanten“).
+  - `owner` — Inhaber eines Mandanten; verwaltet Benutzer des eigenen Mandanten (Menü „Benutzer“).
+  - `member` — Mitarbeiter eines Mandanten.
+
+### Datenbank-Wahl: SQLite (beibehalten)
+
+Die App bleibt bewusst auf **SQLite** (kein separater DB-Server, einfaches Deployment, für EÜR/wenige Mandanten mehr als ausreichend). Bestehende Daten werden beim ersten Start automatisch migriert und dem Default-Mandanten („Mandant 1“) zugeordnet. Vor dem Update wird eine Sicherung der DB empfohlen (`server/data/buchhaltung.db`).
 
 ## Konten & Banken
 

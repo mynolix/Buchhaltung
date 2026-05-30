@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, fmtDate, fmtEur, fmtNum, todayIso } from '../api.js';
 import CurrencyBadge from '../components/CurrencyBadge.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -53,6 +53,17 @@ export default function Expenses() {
   const [importBusy, setImportBusy] = useState(false);
   const [error, setError] = useState(null);
   const [importResult, setImportResult] = useState(null);
+  const [deleteYearBusy, setDeleteYearBusy] = useState(false);
+  const [yearDeleteMsg, setYearDeleteMsg] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkAction, setBulkAction] = useState('');
+
+  const activeYear = useMemo(() => {
+    if (yearOptionsLoading || yearOptions === null) return filterYear;
+    if (!yearOptions.length) return filterYear;
+    return yearOptions.includes(filterYear) ? filterYear : yearOptions[0];
+  }, [filterYear, yearOptions, yearOptionsLoading]);
 
   useEffect(() => {
     Promise.all([api.accounts(), api.banks(), api.taxCodes()]).then(([a, b, t]) => {
@@ -157,7 +168,46 @@ export default function Expenses() {
   async function del(id) {
     if (!confirm('Diesen Beleg löschen?')) return;
     await api.deleteExpense(id);
+    setSelectedIds((ids) => ids.filter((x) => x !== id));
     await load();
+  }
+
+  async function deleteSelected() {
+    if (!selectedIds.length) return;
+    if (
+      !window.confirm(
+        `${selectedIds.length} ausgewählte Beleg/Belege unwiderruflich löschen?`
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setError(null);
+    const count = selectedIds.length;
+    try {
+      const results = await Promise.allSettled(
+        selectedIds.map((id) => api.deleteExpense(id))
+      );
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      setSelectedIds([]);
+      await refreshYearOptions();
+      await load();
+      if (failed > 0) {
+        setError(`${failed} von ${count} Löschungen sind fehlgeschlagen.`);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBulkBusy(false);
+      setBulkAction('');
+    }
+  }
+
+  function onBulkActionChange(ev) {
+    const action = ev.target.value;
+    setBulkAction('');
+    if (action === 'delete') deleteSelected();
+    if (action === 'clear') setSelectedIds([]);
   }
 
   function exportXlsx() {
@@ -166,6 +216,43 @@ export default function Expenses() {
     if (filter.to)   qs.set('to', filter.to);
     window.location = `/api/report/expenses.xlsx?${qs}`;
   }
+
+  const deleteYearCount = useMemo(() => {
+    if (!filter.from || !filter.to) return items.length;
+    return items.filter((row) => String(row.datum || '').startsWith(String(activeYear))).length;
+  }, [items, filter.from, filter.to, activeYear]);
+
+  const deleteAllForYear = useCallback(async () => {
+    const y = activeYear;
+    const countHint =
+      deleteYearCount > 0
+        ? `In der aktuellen Liste: ${deleteYearCount} Beleg/Belege. `
+        : '';
+    if (
+      !window.confirm(
+        `${countHint}Alle Belege mit Belegdatum in ${y} unwiderruflich löschen? (Zahlungen/Rechnungen bleiben unberührt.)`
+      )
+    ) {
+      return;
+    }
+    if (window.prompt(`Zur Bestätigung die Jahreszahl „${y}" eintippen:`) !== String(y)) {
+      return;
+    }
+    setDeleteYearBusy(true);
+    setError(null);
+    setYearDeleteMsg(null);
+    try {
+      const r = await api.deleteExpensesByYear(y);
+      setYearDeleteMsg(`${r.deleted} Beleg/Belege für ${y} gelöscht.`);
+      setEditingId(null);
+      await refreshYearOptions();
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setDeleteYearBusy(false);
+    }
+  }, [activeYear, deleteYearCount, refreshYearOptions]);
 
   async function onImportFile(ev) {
     const f = ev.target.files?.[0];
@@ -333,22 +420,63 @@ export default function Expenses() {
       </section>
 
       <section className="card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="section-title">Belege ({items.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="section-title mb-0">Belege ({items.length})</h2>
           <div className="flex gap-2 items-end flex-wrap">
             <Field label="Von"><input type="date" value={filter.from} onChange={(e) => setFilter({ ...filter, from: e.target.value })} className="input" /></Field>
             <Field label="Bis"><input type="date" value={filter.to} onChange={(e) => setFilter({ ...filter, to: e.target.value })} className="input" /></Field>
             <Field label="Suche"><input placeholder="Buchungstext…" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} className="input" /></Field>
           </div>
         </div>
+
+        {selectedIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 mb-4 p-3 rounded-lg border-2 border-brand-200 bg-brand-50/50">
+            <span className="text-sm font-semibold text-brand-900">
+              {selectedIds.length} ausgewählt
+            </span>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-slate-600">Aktion:</span>
+              <select
+                className="input py-1.5 min-w-[11rem]"
+                value={bulkAction}
+                disabled={bulkBusy}
+                onChange={onBulkActionChange}
+                aria-label="Aktion für ausgewählte Belege"
+              >
+                <option value="">— wählen —</option>
+                <option value="delete">Auswahl löschen</option>
+                <option value="clear">Auswahl aufheben</option>
+              </select>
+            </label>
+            {bulkBusy && <span className="text-xs text-slate-500">Wird verarbeitet…</span>}
+          </div>
+        )}
+
         <DataTable
           data={items}
           columns={EXPENSE_COLUMNS}
           rowKey="id"
           emptyMessage="Keine Belege"
           defaultSort={{ id: 'datum', dir: 'desc' }}
-          renderRow={(row) => (
-            <tr key={row.id} className="table-row-hover">
+          selectable
+          selectedIds={selectedIds}
+          onSelectionChange={setSelectedIds}
+          renderRow={(row, _index, key, selection) => (
+            <tr
+              key={key}
+              className={`table-row-hover ${selection?.selected ? 'bg-brand-50/60' : ''}`}
+            >
+              {selection && (
+                <td className="table-td w-10">
+                  <input
+                    type="checkbox"
+                    className="rounded border-slate-300"
+                    checked={selection.selected}
+                    onChange={selection.toggle}
+                    aria-label={`Beleg ${row.buchungstext} auswählen`}
+                  />
+                </td>
+              )}
               <td className="table-td whitespace-nowrap">{fmtDate(row.datum)}</td>
               <td className="table-td text-xs text-slate-500">{row.beleg_nr || '—'}</td>
               <td className="table-td">
@@ -382,6 +510,26 @@ export default function Expenses() {
             </tr>
           )}
         />
+      </section>
+
+      <section className="card p-5 mt-6 border-2 border-rose-200 bg-rose-50/40">
+        <h2 className="text-sm font-bold text-rose-900 mb-1">Jahres-Belege löschen</h2>
+        <p className="text-sm text-rose-800/90 mb-4">
+          Entfernt alle Einträge in der Belegerfassung mit Belegdatum im Kalenderjahr{' '}
+          <strong>{activeYear}</strong> (z. B. nach doppeltem Girostar-Import). Rechnungen und
+          Zahlungseingänge werden nicht gelöscht.
+        </p>
+        {yearDeleteMsg && (
+          <p className="text-sm text-emerald-800 mb-3 font-medium">{yearDeleteMsg}</p>
+        )}
+        <button
+          type="button"
+          className="btn-danger"
+          disabled={deleteYearBusy || yearOptionsLoading}
+          onClick={deleteAllForYear}
+        >
+          {deleteYearBusy ? 'Löscht…' : `Alle Belege ${activeYear} löschen`}
+        </button>
       </section>
     </div>
   );

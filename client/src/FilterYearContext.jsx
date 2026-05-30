@@ -6,6 +6,7 @@ import { getStoredFilterYear, resolveFilterYear, saveFilterYear } from './filter
 const FilterYearContext = createContext(null);
 
 const YEAR_ROUTES = [
+  { prefix: '/notizen', fetch: () => api.checklistYears() },
   { prefix: '/rechnungen/umsaetze-ohne-rechnung', fetch: () => api.paymentYears() },
   { prefix: '/belegerfassung', fetch: () => api.expenseYears() },
   { prefix: '/rechnungen', fetch: () => api.invoiceYears() },
@@ -14,7 +15,7 @@ const YEAR_ROUTES = [
   { prefix: '/', fetch: () => api.eurYears(), exact: true }
 ];
 
-const HIDE_PREFIXES = ['/kunden', '/einstellungen'];
+const HIDE_PREFIXES = ['/kunden', '/einstellungen', '/girostar'];
 
 function fetchYearsForPath(pathname) {
   if (pathname === '/') return YEAR_ROUTES.find((r) => r.exact)?.fetch;

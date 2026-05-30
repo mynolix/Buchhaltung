@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtEur } from '../api.js';
+import ChecklistNotesWidget from '../components/ChecklistNotesWidget.jsx';
 import { useFilterYear } from '../FilterYearContext.jsx';
 import { yearRange } from '../filterYear.js';
 
@@ -128,12 +129,15 @@ export default function Dashboard() {
         </section>
       )}
 
-      <div className="flex flex-wrap gap-3 mb-8">
+      <div className="flex flex-wrap gap-3 mb-6">
         <Link to="/zahlungen" className="btn-primary no-underline">Zahlungseingänge erfassen</Link>
         <Link to="/rechnungen" className="btn-secondary no-underline">Rechnungen</Link>
         <Link to="/belegerfassung" className="btn-secondary no-underline">Belegerfassung</Link>
+        <Link to="/notizen" className="btn-secondary no-underline">Notizen/Todo&apos;s</Link>
         <Link to="/euer" className="btn-secondary no-underline">EÜR-Bericht</Link>
       </div>
+
+      <ChecklistNotesWidget />
 
       {report && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

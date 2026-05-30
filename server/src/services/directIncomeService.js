@@ -1,11 +1,14 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { normalizeCurrency } from '../constants/currencies.js';
 import { toEur, round2 } from './exchangeRate.js';
 
 function validateEinnahmeKonto(code) {
   const acc = db
-    .prepare(`SELECT code FROM accounts WHERE code = ? AND type = 'einnahme' AND active = 1`)
-    .get(code);
+    .prepare(
+      `SELECT code FROM accounts WHERE tenant_id = ? AND code = ? AND type = 'einnahme' AND active = 1`
+    )
+    .get(getTenantId(), code);
   if (!acc) throw new Error(`Sachkonto ${code} ist kein aktives Einnahmenkonto`);
 }
 
@@ -41,16 +44,18 @@ export async function createDirectIncome(payload) {
   const netto = isUst ? round2(betrag_brutto_eur / (1 + tax.rate)) : betrag_brutto_eur;
   const ust = isUst ? round2(betrag_brutto_eur - netto) : 0;
 
+  const tenantId = getTenantId();
   const info = db
     .prepare(
       `
     INSERT INTO direct_incomes
-      (datum, bezeichnung, referenz, bank_id, account_code, tax_code, currency, betrag_original,
+      (tenant_id, datum, bezeichnung, referenz, bank_id, account_code, tax_code, currency, betrag_original,
        exchange_rate, betrag_brutto_eur, betrag_netto_eur, ust_eur, notiz)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `
     )
     .run(
+      tenantId,
       datum,
       bezeichnung,
       referenz || null,
@@ -66,12 +71,12 @@ export async function createDirectIncome(payload) {
       notiz || null
     );
 
-  return db.prepare(`SELECT * FROM direct_incomes WHERE id = ?`).get(info.lastInsertRowid);
+  return db.prepare(`SELECT * FROM direct_incomes WHERE id = ? AND tenant_id = ?`).get(info.lastInsertRowid, tenantId);
 }
 
 export function listDirectIncomes({ from, to, q } = {}) {
-  const where = [];
-  const params = [];
+  const where = ['d.tenant_id = ?'];
+  const params = [getTenantId()];
   if (from) {
     where.push('d.datum >= ?');
     params.push(from);
@@ -90,7 +95,7 @@ export function listDirectIncomes({ from, to, q } = {}) {
     SELECT d.*, b.name AS bank_name, a.name AS account_name, t.label AS tax_label
     FROM direct_incomes d
     JOIN banks b ON b.id = d.bank_id
-    JOIN accounts a ON a.code = d.account_code
+    JOIN accounts a ON a.code = d.account_code AND a.tenant_id = d.tenant_id
     JOIN tax_codes t ON t.code = d.tax_code
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY d.datum DESC, d.id DESC
@@ -118,17 +123,17 @@ export function listDirectIncomesForEur(from, to) {
       d.bezeichnung,
       d.referenz
     FROM direct_incomes d
-    JOIN accounts a ON a.code = d.account_code
+    JOIN accounts a ON a.code = d.account_code AND a.tenant_id = d.tenant_id
     JOIN tax_codes t ON t.code = d.tax_code
-    WHERE d.datum >= ? AND d.datum <= ?
+    WHERE d.tenant_id = ? AND d.datum >= ? AND d.datum <= ?
     ORDER BY d.datum, d.id
   `
     )
-    .all(from, to);
+    .all(getTenantId(), from, to);
 }
 
 export function deleteDirectIncome(id) {
-  const info = db.prepare(`DELETE FROM direct_incomes WHERE id = ?`).run(id);
+  const info = db.prepare(`DELETE FROM direct_incomes WHERE id = ? AND tenant_id = ?`).run(id, getTenantId());
   if (!info.changes) throw Object.assign(new Error('nicht gefunden'), { status: 404 });
   return { ok: true };
 }

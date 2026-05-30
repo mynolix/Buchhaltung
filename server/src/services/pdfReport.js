@@ -27,8 +27,7 @@ export function writeEurPdfStandard(report, stream) {
   });
   doc.pipe(stream);
 
-  drawLetterhead(doc, report);
-  drawTitleBlock(doc, report);
+  drawReportHeader(doc, report);
 
   drawSectionHeading(doc, '1. Betriebseinnahmen');
   drawTableHeader(doc, 'USt');
@@ -69,8 +68,8 @@ export function writeEurPdfStandard(report, stream) {
   drawResultBlock(doc, report);
 
   gap(doc, 14);
-  ensureSpace(doc, 70);
-  drawClosingNote(doc);
+  ensureSpace(doc, report.vorlaeufig ? 130 : 90);
+  drawClosingNote(doc, report);
 
   addPageFooters(doc);
   doc.end();
@@ -97,63 +96,104 @@ function addPageFooters(doc) {
   doc.switchToPage(range.count - 1);
 }
 
-function drawLetterhead(doc, report) {
+const SLATE = '#334155';
+const SLATE_LIGHT = '#64748b';
+const CARD_BG = '#f1f5f9';
+const CARD_BORDER = '#cbd5e1';
+
+/** Kopfbereich: Absender oben, darunter Titel-Karte (ohne Überlappung). */
+function drawReportHeader(doc, report) {
   const firma = report.firma || {};
   let y = doc.page.margins.top;
 
-  doc.font('Helvetica').fontSize(10).fillColor(BLACK);
   if (firma.firma_name) {
-    doc.font('Helvetica-Bold').text(firma.firma_name, PAGE.left, y, { lineBreak: false });
-    y += 13;
-    doc.font('Helvetica');
-  }
-  if (firma.firma_strasse) {
-    doc.text(firma.firma_strasse, PAGE.left, y, { lineBreak: false });
-    y += 12;
-  }
-  if (firma.firma_plz_ort) {
-    doc.text(firma.firma_plz_ort, PAGE.left, y, { lineBreak: false });
-    y += 12;
-  }
-  if (firma.firma_steuernr) {
-    doc.text(`Steuernummer: ${firma.firma_steuernr}`, PAGE.left, y, { lineBreak: false });
-    y += 12;
-  }
-  if (firma.firma_ustid) {
-    doc.text(`USt-IdNr.: ${firma.firma_ustid}`, PAGE.left, y, { lineBreak: false });
-    y += 12;
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a');
+    doc.text(firma.firma_name, PAGE.left, y, { width: PAGE.width, lineBreak: false });
+    y += 15;
   }
 
-  doc.y = y + 8;
-  hrule(doc, 1);
-  gap(doc, 8);
+  doc.font('Helvetica').fontSize(9).fillColor(SLATE);
+  const addrLines = [
+    firma.firma_strasse,
+    firma.firma_plz_ort,
+    firma.firma_steuernr ? `Steuernummer: ${firma.firma_steuernr}` : '',
+    firma.firma_ustid ? `USt-IdNr.: ${firma.firma_ustid}` : ''
+  ].filter(Boolean);
+
+  for (const line of addrLines) {
+    doc.text(line, PAGE.left, y, { width: PAGE.width * 0.62, lineBreak: false });
+    y += 11;
+  }
+
+  y += 16;
+
+  const cardPadX = 14;
+  const cardPadY = 12;
+  const innerW = PAGE.width - 2 * cardPadX;
+  const titleLine = 'Einnahmenüberschussrechnung (EÜR)';
+  const periodLine = `Berichtszeitraum: ${DATE(report.from)} bis ${DATE(report.to)}`;
+  const legalLine =
+    'Ermittlung nach § 4 Abs. 3 EStG · Bewertung nach Zufluss- und Abflussprinzip (§ 11 EStG)';
+
+  doc.font('Helvetica-Bold').fontSize(15);
+  const hTitle = doc.heightOfString(titleLine, { width: innerW });
+  doc.font('Helvetica').fontSize(10);
+  const hPeriod = doc.heightOfString(periodLine, { width: innerW });
+  doc.fontSize(8);
+  const hLegal = doc.heightOfString(legalLine, { width: innerW });
+  const cardH = cardPadY * 2 + hTitle + 6 + hPeriod + 5 + hLegal;
+
+  const cardY = y;
+  doc.save();
+  doc.roundedRect(PAGE.left, cardY, PAGE.width, cardH, 5).fill(CARD_BG);
+  doc.roundedRect(PAGE.left, cardY, PAGE.width, cardH, 5).lineWidth(0.75).strokeColor(CARD_BORDER).stroke();
+  doc.restore();
+
+  let ty = cardY + cardPadY;
+  doc.font('Helvetica-Bold').fontSize(15).fillColor('#0f172a');
+  doc.text(titleLine, PAGE.left + cardPadX, ty, { width: innerW, align: 'center' });
+  ty += hTitle + 6;
+
+  doc.font('Helvetica').fontSize(10).fillColor(SLATE);
+  doc.text(periodLine, PAGE.left + cardPadX, ty, { width: innerW, align: 'center' });
+  ty += hPeriod + 5;
+
+  doc.fontSize(8).fillColor(SLATE_LIGHT);
+  doc.text(legalLine, PAGE.left + cardPadX, ty, { width: innerW, align: 'center' });
+
+  doc.y = cardY + cardH + 16;
+  hrule(doc, 0.5);
+  gap(doc, 10);
 }
 
-function drawTitleBlock(doc, report) {
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(BLACK);
-  doc.text('Einnahmenüberschussrechnung (EÜR)', PAGE.left, doc.y, {
-    width: PAGE.width,
-    align: 'center'
-  });
-  gap(doc, 10);
+/** Stempel im Unterschriftsbereich (rechts neben Hinweistext). */
+function drawPreliminaryStampAt(doc, x, y) {
+  const stampW = 140;
+  const stampH = 44;
+  const angle = (-11 * Math.PI) / 180;
+  const amber = '#b45309';
 
-  doc.font('Helvetica').fontSize(10);
-  doc.text(
-    `Berichtszeitraum: ${DATE(report.from)} bis ${DATE(report.to)}`,
-    PAGE.left,
-    doc.y,
-    { width: PAGE.width, align: 'center' }
-  );
-  gap(doc, 6);
-  doc.fontSize(9).text(
-    'Ermittlung nach § 4 Abs. 3 EStG · Bewertung nach Zufluss- und Abflussprinzip (§ 11 EStG)',
-    PAGE.left,
-    doc.y,
-    { width: PAGE.width, align: 'center' }
-  );
-  gap(doc, 12);
-  hrule(doc, 0.5);
-  gap(doc, 8);
+  doc.save();
+  doc.translate(x + stampW / 2, y + stampH / 2);
+  doc.rotate(angle);
+
+  doc.roundedRect(-stampW / 2, -stampH / 2, stampW, stampH, 4).fill('#fffbeb');
+  doc.roundedRect(-stampW / 2, -stampH / 2, stampW, stampH, 4)
+    .lineWidth(1.75)
+    .dash(4, { space: 3 })
+    .strokeColor(amber)
+    .stroke();
+  doc.undash();
+
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(amber);
+  doc.text('VORLÄUFIGES', -stampW / 2, -stampH / 2 + 11, { width: stampW, align: 'center', lineBreak: false });
+  doc.fontSize(10).text('ERGEBNIS', -stampW / 2, -stampH / 2 + 23, {
+    width: stampW,
+    align: 'center',
+    lineBreak: false
+  });
+
+  doc.restore();
 }
 
 function drawSectionHeading(doc, text) {
@@ -165,8 +205,13 @@ function drawSectionHeading(doc, text) {
 function drawTableHeader(doc, thirdCol) {
   const y = doc.y;
   const cols = colPositions();
+  const headerH = 16;
 
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(BLACK);
+  doc.save();
+  doc.rect(PAGE.left, y - 2, PAGE.width, headerH).fill('#e2e8f0');
+  doc.restore();
+
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a');
   doc.text('Konto', cols.konto, y, { width: cols.kontoW, lineBreak: false });
   doc.text('Bezeichnung', cols.name, y, { width: cols.nameW, lineBreak: false });
   doc.text('Betrag netto', cols.netto, y, { width: cols.amtW, align: 'right', lineBreak: false });
@@ -322,21 +367,38 @@ function drawCalcRow(doc, label, amount, { bold = false } = {}) {
   doc.font('Helvetica').fontSize(9);
 }
 
-function drawClosingNote(doc) {
-  doc.font('Helvetica').fontSize(8).fillColor(BLACK);
-  doc.text(
-    'Dieses Dokument wurde maschinell erstellt und dient als Nachweis der erfassten Betriebseinnahmen und -ausgaben. ' +
-      'Für die steuerliche Veranlagung ist die vom Steuerpflichtigen unterzeichnete Fassung maßgeblich, sofern eine solche vorgelegt wird.',
-    PAGE.left,
-    doc.y,
-    { width: PAGE.width, align: 'justify' }
-  );
+function drawClosingNote(doc, report) {
+  gap(doc, 6);
+  hrule(doc, 0.5);
   gap(doc, 14);
+
+  const blockTop = doc.y;
+  const noteW = report.vorlaeufig ? PAGE.width - 168 : PAGE.width;
+
+  if (report.vorlaeufig) {
+    drawPreliminaryStampAt(doc, PAGE.right - 148, blockTop);
+  }
+
+  doc.font('Helvetica').fontSize(8).fillColor(SLATE);
+  const note =
+    'Dieses Dokument wurde maschinell erstellt und dient als Nachweis der erfassten Betriebseinnahmen und -ausgaben. ' +
+    'Für die steuerliche Veranlagung ist die vom Steuerpflichtigen unterzeichnete Fassung maßgeblich, sofern eine solche vorgelegt wird.';
+  doc.text(note, PAGE.left, blockTop, { width: noteW, align: 'justify' });
+  const noteH = doc.heightOfString(note, { width: noteW });
+
+  let sigY = blockTop + noteH + 20;
+  if (report.vorlaeufig) {
+    sigY = Math.max(sigY, blockTop + 52);
+  }
+
+  doc.y = sigY;
+  doc.font('Helvetica').fontSize(9).fillColor(BLACK);
   doc.text('Ort, Datum: _________________________________', PAGE.left, doc.y, { lineBreak: false });
-  gap(doc, 18);
+  gap(doc, 22);
   doc.text('Unterschrift Steuerpflichtiger: _________________________________', PAGE.left, doc.y, {
     lineBreak: false
   });
+  gap(doc, 8);
 }
 
 function formatAccountLabel(g) {

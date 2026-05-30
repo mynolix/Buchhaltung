@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 import { normalizeCurrency } from '../constants/currencies.js';
 import { createQuickPayment } from './paymentService.js';
 import { resolveBankId } from './importBank.js';
@@ -16,8 +17,8 @@ function findInvoiceByBelegNr(belegNr) {
   const nr = String(belegNr || '').trim();
   if (!nr) throw new Error('Belegnummer / Rechnungsnummer fehlt');
   const inv = db
-    .prepare(`SELECT * FROM invoices WHERE LOWER(TRIM(rechnungsnummer)) = LOWER(TRIM(?))`)
-    .get(nr);
+    .prepare(`SELECT * FROM invoices WHERE tenant_id = ? AND LOWER(TRIM(rechnungsnummer)) = LOWER(TRIM(?))`)
+    .get(getTenantId(), nr);
   if (!inv) throw new Error(`Keine Rechnung mit Nummer „${nr}“ gefunden`);
   return inv;
 }

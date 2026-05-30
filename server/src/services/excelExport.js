@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 
 const moneyFormat = '#,##0.00 €';
 const rateFormat = '0.0000';
@@ -119,8 +120,9 @@ export async function writeInvoicesXlsx(rows, stream) {
     FROM payments p
     JOIN invoices i ON i.id = p.invoice_id
     JOIN banks b    ON b.id = p.bank_id
+    WHERE p.tenant_id = ?
     ORDER BY p.datum DESC
-  `).all();
+  `).all(getTenantId());
   for (const p of payments) {
     ws2.addRow({ ...p, datum: new Date(p.datum) });
   }
@@ -144,7 +146,14 @@ export async function writeEurXlsx(report, stream) {
   ws.getCell('A1').font = { bold: true, size: 14 };
   ws.getRow(1).height = 22;
 
-  let row = 3;
+  if (report.vorlaeufig) {
+    ws.mergeCells('A2:E2');
+    ws.getCell('A2').value = 'VORLÄUFIGES ERGEBNIS';
+    ws.getCell('A2').font = { bold: true, size: 11, color: { argb: 'FFB45309' } };
+    ws.getCell('A2').alignment = { horizontal: 'right' };
+  }
+
+  let row = report.vorlaeufig ? 4 : 3;
   ws.getCell(`A${row}`).value = '1. Betriebseinnahmen';
   ws.getCell(`A${row}`).font = { bold: true, size: 12 };
   row++;

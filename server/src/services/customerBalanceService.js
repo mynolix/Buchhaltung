@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getTenantId } from '../auth/context.js';
 
 const PAYMENTS_SUB = `
   SELECT invoice_id, SUM(betrag_eur) AS gezahlt_eur
@@ -11,8 +12,8 @@ const PAYMENTS_SUB = `
  * Saldo offen = Summe offener Forderungen (Rechnungsbrutto − Zahlungseingänge).
  */
 export function listCustomerBalances({ q, onlyOpen = false } = {}) {
-  const where = [];
-  const params = [];
+  const where = ['i.tenant_id = ?'];
+  const params = [getTenantId()];
 
   if (q) {
     where.push('i.kunde LIKE ?');
@@ -82,14 +83,14 @@ export function listCustomerInvoices(kunde) {
       COALESCE(p.gezahlt_eur, 0) AS gezahlt_eur,
       ROUND(i.betrag_brutto_eur - COALESCE(p.gezahlt_eur, 0), 2) AS offen_eur
     FROM invoices i
-    JOIN accounts a ON a.code = i.account_code
+    JOIN accounts a ON a.code = i.account_code AND a.tenant_id = i.tenant_id
     JOIN tax_codes t ON t.code = i.tax_code
     LEFT JOIN (${PAYMENTS_SUB}) p ON p.invoice_id = i.id
-    WHERE i.kunde = ?
+    WHERE i.kunde = ? AND i.tenant_id = ?
     ORDER BY i.rechnungsdatum DESC, i.id DESC
   `
     )
-    .all(name);
+    .all(name, getTenantId());
 
   return rows;
 }

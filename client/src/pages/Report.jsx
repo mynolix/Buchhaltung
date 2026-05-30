@@ -2,6 +2,17 @@ import { useEffect, useState } from 'react';
 import { api, fmtDate, fmtEur } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import EurResultBreakdown from '../components/EurResultBreakdown.jsx';
+import PreliminaryStamp from '../components/PreliminaryStamp.jsx';
+
+const VORLAEUFIG_KEY = 'buchhaltung_eur_vorlaeufig';
+
+function getStoredVorlaeufig() {
+  try {
+    return localStorage.getItem(VORLAEUFIG_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function reportColumns(thirdLabel, thirdField) {
   return [
@@ -28,6 +39,7 @@ export default function Report() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [vorlaeufig, setVorlaeufig] = useState(getStoredVorlaeufig);
 
   useEffect(() => {
     if (yearOptionsLoading || yearOptions === null) return;
@@ -71,8 +83,18 @@ export default function Report() {
     setTo(`${filterYear}-${months[1]}-${months[2]}`);
   }
 
-  const pdfUrl = `/api/report/eur.pdf?from=${from}&to=${to}`;
-  const xlsxUrl = `/api/report/eur.xlsx?from=${from}&to=${to}`;
+  const exportQs = vorlaeufig ? '&vorlaeufig=1' : '';
+  const pdfUrl = `/api/report/eur.pdf?from=${from}&to=${to}${exportQs}`;
+  const xlsxUrl = `/api/report/eur.xlsx?from=${from}&to=${to}${exportQs}`;
+
+  function toggleVorlaeufig(checked) {
+    setVorlaeufig(checked);
+    try {
+      localStorage.setItem(VORLAEUFIG_KEY, checked ? '1' : '0');
+    } catch {
+      /* noop */
+    }
+  }
   const datevUrl = `/api/report/datev.csv?from=${from}&to=${to}`;
 
   const isFullYear = from === `${filterYear}-01-01` && to === `${filterYear}-12-31`;
@@ -121,6 +143,16 @@ export default function Report() {
             {loading ? 'Lädt…' : 'Aktualisieren'}
           </button>
 
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer border-l border-slate-200 pl-3 ml-1 pb-2">
+            <input
+              type="checkbox"
+              checked={vorlaeufig}
+              onChange={(e) => toggleVorlaeufig(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Vorläufiges Ergebnis
+          </label>
+
           <div className="flex flex-wrap gap-1 items-center border-l border-slate-200 pl-3 ml-1">
             <span className="text-xs text-muted font-medium mr-1">Quartal {filterYear}:</span>
             {[1, 2, 3, 4].map((q) => (
@@ -146,7 +178,7 @@ export default function Report() {
       {loading && !report && <div className="text-muted text-sm font-medium">Lade…</div>}
 
       {report && (
-        <>
+        <div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
             <KPI label="Einnahmen (netto)" value={fmtEur(report.summen.einnahmen_netto)} />
             <KPI label="Ausgaben (netto)" value={fmtEur(report.summen.ausgaben_netto)} />
@@ -186,7 +218,33 @@ export default function Report() {
             summen={report.summen}
             periodLabel={`Zeitraum ${fmtDate(from)} bis ${fmtDate(to)}`}
           />
-        </>
+
+          <section className="card p-5 mt-6 border border-slate-200 bg-slate-50/80 relative overflow-visible">
+            {vorlaeufig && (
+              <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+                <PreliminaryStamp />
+              </div>
+            )}
+            <p className="text-xs text-slate-600 max-w-xl pr-36 leading-relaxed">
+              Dieses Dokument wurde maschinell erstellt und dient als Nachweis der erfassten
+              Betriebseinnahmen und -ausgaben.
+            </p>
+            <div className="mt-8 space-y-6 text-sm text-slate-800 max-w-md">
+              <div>
+                <span className="text-slate-500 text-xs uppercase tracking-wide block mb-1">
+                  Ort, Datum
+                </span>
+                <div className="border-b border-slate-400 min-h-[1.75rem]" />
+              </div>
+              <div>
+                <span className="text-slate-500 text-xs uppercase tracking-wide block mb-1">
+                  Unterschrift Steuerpflichtiger
+                </span>
+                <div className="border-b border-slate-400 min-h-[1.75rem]" />
+              </div>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

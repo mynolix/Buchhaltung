@@ -25,18 +25,19 @@ export const freiberuflerAccounts = [
   { code: '4985', name: 'Werbedrucksachen', type: 'ausgabe', sort: 455 }
 ];
 
-export function upsertFreiberuflerAccounts(db) {
+/** Ergänzt die Freiberufler-Standardkonten für einen Mandanten (idempotent). */
+export function upsertFreiberuflerAccounts(db, tenantId) {
   const stmt = db.prepare(`
-    INSERT INTO accounts (code, name, type, sort, active)
-    VALUES (@code, @name, @type, @sort, 1)
-    ON CONFLICT(code) DO UPDATE SET
+    INSERT INTO accounts (tenant_id, code, name, type, sort, active)
+    VALUES (@tenant_id, @code, @name, @type, @sort, 1)
+    ON CONFLICT(tenant_id, code) DO UPDATE SET
       name = excluded.name,
       type = excluded.type,
       sort = excluded.sort,
       active = 1
   `);
   const tx = db.transaction((rows) => {
-    for (const row of rows) stmt.run(row);
+    for (const row of rows) stmt.run({ ...row, tenant_id: tenantId });
   });
   tx(freiberuflerAccounts);
 }

@@ -2,11 +2,19 @@
 const SERVER_OFFLINE_HINT =
   'Der API-Server antwortet nicht (Port 4000). Bitte in einem zweiten Terminal im Ordner „server“ starten: npm run dev oder npm start. Vite (Port 5173) und Server müssen gleichzeitig laufen.';
 
+/** Wird bei 401 (Session abgelaufen/abgemeldet) ausgelöst, damit der AuthContext reagieren kann. */
+function notifyUnauthorized() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+  }
+}
+
 async function request(path, options = {}) {
   let res;
   try {
     res = await fetch(`/api${path}`, {
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       ...options
     });
   } catch (e) {
@@ -24,6 +32,10 @@ async function request(path, options = {}) {
     } catch {
       msg = text?.trim() || null;
     }
+    if (res.status === 401) {
+      notifyUnauthorized();
+      throw new Error(msg || 'Nicht angemeldet');
+    }
     if ([500, 502, 503, 504].includes(res.status)) {
       throw new Error(
         msg && msg !== 'Internal Server Error' ? `${msg}\n\n${SERVER_OFFLINE_HINT}` : SERVER_OFFLINE_HINT
@@ -36,6 +48,26 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  // --- Authentifizierung & Verwaltung ---
+  login: (email, password) =>
+    request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  me: () => request('/auth/me'),
+  changePassword: (old_password, new_password) =>
+    request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ old_password, new_password })
+    }),
+
+  listTenants: () => request('/tenants'),
+  createTenant: (body) => request('/tenants', { method: 'POST', body: JSON.stringify(body) }),
+
+  listUsers: () => request('/users'),
+  createUser: (body) => request('/users', { method: 'POST', body: JSON.stringify(body) }),
+  setUserActive: (id, active) =>
+    request(`/users/${id}/active`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  deleteUser: (id) => request(`/users/${id}`, { method: 'DELETE' }),
+
   accounts:  () => request('/accounts'),
   createAccount: (body) => request('/accounts', { method: 'POST', body: JSON.stringify(body) }),
   updateAccount: (code, body) =>
@@ -53,12 +85,14 @@ export const api = {
   createExpense: (body) => request('/expenses', { method: 'POST', body: JSON.stringify(body) }),
   updateExpense: (id, body) => request(`/expenses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteExpense: (id) => request(`/expenses/${id}`, { method: 'DELETE' }),
+  deleteExpensesByYear: (year) =>
+    request(`/expenses/by-year/${encodeURIComponent(year)}`, { method: 'DELETE' }),
   importExpensesFile: async (file) => {
     let res;
     try {
       const fd = new FormData();
       fd.append('file', file);
-      res = await fetch('/api/expenses/import', { method: 'POST', body: fd });
+      res = await fetch('/api/expenses/import', { method: 'POST', body: fd, credentials: 'include' });
     } catch (e) {
       if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
       throw e;
@@ -88,7 +122,7 @@ export const api = {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      res = await fetch('/api/payments/import', { method: 'POST', body: fd });
+      res = await fetch('/api/payments/import', { method: 'POST', body: fd, credentials: 'include' });
     } catch (e) {
       if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
       throw e;
@@ -121,7 +155,7 @@ export const api = {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      res = await fetch('/api/invoices/import', { method: 'POST', body: fd });
+      res = await fetch('/api/invoices/import', { method: 'POST', body: fd, credentials: 'include' });
     } catch (e) {
       if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
       throw e;
@@ -143,7 +177,60 @@ export const api = {
   rateFor:   (date, from = 'USD', to = 'EUR') => request(`/rate?date=${date}&from=${from}&to=${to}`),
 
   settings:        () => request('/settings'),
-  updateSettings:  (body) => request('/settings', { method: 'PUT', body: JSON.stringify(body) })
+  updateSettings:  (body) => request('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+
+  checklistYears: () => request('/checklist-notes/years'),
+  listChecklistNotes: (year) =>
+    request(`/checklist-notes?${new URLSearchParams({ year: String(year) })}`),
+  createChecklistNote: (body) =>
+    request('/checklist-notes', { method: 'POST', body: JSON.stringify(body) }),
+  updateChecklistNote: (id, body) =>
+    request(`/checklist-notes/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  patchChecklistNote: (id, body) =>
+    request(`/checklist-notes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteChecklistNote: (id) => request(`/checklist-notes/${id}`, { method: 'DELETE' }),
+
+  girostarPreview: async (file, defaultOutAccountCode = '') => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (defaultOutAccountCode) fd.append('defaultOutAccountCode', defaultOutAccountCode);
+    let res;
+    try {
+      res = await fetch('/api/girostar/preview', { method: 'POST', body: fd, credentials: 'include' });
+    } catch (e) {
+      if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
+      throw e;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok)
+      throw new Error(
+        [500, 502, 503, 504].includes(res.status)
+          ? SERVER_OFFLINE_HINT
+          : data.error || `HTTP ${res.status}`
+      );
+    return data;
+  },
+
+  girostarImport: async (file, defaultOutAccountCode = '') => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (defaultOutAccountCode) fd.append('defaultOutAccountCode', defaultOutAccountCode);
+    let res;
+    try {
+      res = await fetch('/api/girostar/import', { method: 'POST', body: fd, credentials: 'include' });
+    } catch (e) {
+      if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
+      throw e;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok)
+      throw new Error(
+        [500, 502, 503, 504].includes(res.status)
+          ? SERVER_OFFLINE_HINT
+          : data.error || `HTTP ${res.status}`
+      );
+    return data;
+  }
 };
 
 export const fmtEur = (n) =>
