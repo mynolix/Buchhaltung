@@ -230,6 +230,60 @@ export const api = {
           : data.error || `HTTP ${res.status}`
       );
     return data;
+  },
+
+  // --- Kompletter Datenexport / -import (pro Mandant) ---
+  /** Lädt die komplette Mandanten-Datensicherung als JSON herunter. */
+  exportData: async () => {
+    let res;
+    try {
+      res = await fetch('/api/data/export', { credentials: 'include' });
+    } catch (e) {
+      if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
+      throw e;
+    }
+    if (!res.ok) {
+      if (res.status === 401) {
+        notifyUnauthorized();
+        throw new Error('Nicht angemeldet');
+      }
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.error || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename="([^"]+)"/);
+    const filename = m ? m[1] : 'buchhaltung-export.json';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return { filename };
+  },
+
+  /** Spielt eine Datensicherung in den aktuellen Mandanten ein (ersetzt vorhandene Daten). */
+  importData: async (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    let res;
+    try {
+      res = await fetch('/api/data/import', { method: 'POST', body: fd, credentials: 'include' });
+    } catch (e) {
+      if (e instanceof TypeError) throw new Error(SERVER_OFFLINE_HINT);
+      throw e;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok)
+      throw new Error(
+        [500, 502, 503, 504].includes(res.status)
+          ? SERVER_OFFLINE_HINT
+          : data.error || `HTTP ${res.status}`
+      );
+    return data;
   }
 };
 

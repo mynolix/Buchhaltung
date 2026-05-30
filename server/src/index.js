@@ -26,6 +26,7 @@ import ratesRoute    from './routes/rates.js';
 import customersRoute from './routes/customers.js';
 import checklistNotesRoute from './routes/checklistNotes.js';
 import girostarRoute from './routes/girostar.js';
+import dataRoute from './routes/data.js';
 
 // Globale Stammdaten (SKR03-Konten + Steuersätze) idempotent sicherstellen.
 seedGlobalMasterData(db);
@@ -95,6 +96,7 @@ app.use('/api/rate',      ratesRoute);
 app.use('/api/customers', customersRoute);
 app.use('/api/checklist-notes', checklistNotesRoute);
 app.use('/api/girostar', girostarRoute);
+app.use('/api/data', dataRoute);
 
 const PORT = Number(process.env.PORT) || 4000;
 const server = app.listen(PORT, () => {

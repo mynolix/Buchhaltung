@@ -461,6 +461,18 @@ export default function Expenses() {
           selectable
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
+          summaryRow={(rows) => {
+            const sum = (f) => rows.reduce((s, r) => s + Number(r[f] || 0), 0);
+            return (
+              <tr className="table-summary-row">
+                <td className="table-td" colSpan={8}>Summe ({rows.length})</td>
+                <td className="table-td text-right tabular-nums">{fmtEur(sum('betrag_brutto_eur'))}</td>
+                <td className="table-td text-right tabular-nums">{fmtEur(sum('betrag_netto_eur'))}</td>
+                <td className="table-td text-right tabular-nums text-slate-500">{fmtEur(sum('vorsteuer_eur'))}</td>
+                <td className="table-td" />
+              </tr>
+            );
+          }}
           renderRow={(row, _index, key, selection) => (
             <tr
               key={key}

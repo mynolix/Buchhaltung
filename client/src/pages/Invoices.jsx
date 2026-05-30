@@ -314,6 +314,18 @@ export default function Invoices() {
           rowKey="id"
           emptyMessage="Keine Rechnungen"
           defaultSort={{ id: 'rechnungsdatum', dir: 'desc' }}
+          summaryRow={(rows) => {
+            const sum = (f) => rows.reduce((s, r) => s + Number(r[f] || 0), 0);
+            return (
+              <tr className="table-summary-row">
+                <td className="table-td" colSpan={5}>Summe ({rows.length})</td>
+                <td className="table-td text-right tabular-nums">{fmtEur(sum('betrag_brutto_eur'))}</td>
+                <td className="table-td text-right tabular-nums text-emerald-700">{fmtEur(sum('gezahlt_eur'))}</td>
+                <td className="table-td text-right tabular-nums text-amber-700">{fmtEur(sum('offen_eur'))}</td>
+                <td className="table-td" />
+              </tr>
+            );
+          }}
           renderRow={(row) => (
             <RowWithPayments
               key={row.id}

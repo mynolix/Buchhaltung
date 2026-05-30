@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { db } from '../db.js';
 import { getTenantId } from '../auth/context.js';
+import { withTenantContext } from '../auth/middleware.js';
 import { toEur } from '../services/exchangeRate.js';
 import { createInvoice, updateInvoice } from '../services/invoiceService.js';
 import {
@@ -77,7 +78,7 @@ router.get('/open', (req, res) => {
   res.json(listOpenInvoices({ q, from, to }));
 });
 
-router.post('/import', upload.single('file'), async (req, res) => {
+router.post('/import', upload.single('file'), withTenantContext, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ error: 'Datei fehlt (Feld „file“)' });
     const result = await runInvoiceImport(req.file.buffer, req.file.originalname || '');

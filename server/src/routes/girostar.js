@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { withTenantContext } from '../auth/middleware.js';
 import { runGirostarImport, GirostarVorlageHeaders } from '../services/girostarImportService.js';
 
 const router = Router();
@@ -21,7 +22,7 @@ router.get('/vorlage.csv', (req, res) => {
   res.send('\ufeff' + line);
 });
 
-router.post('/preview', upload.single('file'), async (req, res) => {
+router.post('/preview', upload.single('file'), withTenantContext, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ error: 'Datei fehlt (Feld „file“)' });
     const defaultOutAccountCode = req.body?.defaultOutAccountCode || req.query?.defaultOutAccountCode || '';
@@ -35,7 +36,7 @@ router.post('/preview', upload.single('file'), async (req, res) => {
   }
 });
 
-router.post('/import', upload.single('file'), async (req, res) => {
+router.post('/import', upload.single('file'), withTenantContext, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ error: 'Datei fehlt (Feld „file“)' });
     const defaultOutAccountCode = req.body?.defaultOutAccountCode || req.query?.defaultOutAccountCode || '';

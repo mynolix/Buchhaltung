@@ -153,6 +153,16 @@ export default function DirectIncomes() {
             rowKey="id"
             emptyMessage="Noch keine Umsätze ohne Rechnung erfasst"
             defaultSort={{ id: 'datum', dir: 'desc' }}
+            summaryRow={(rows) => {
+              const total = rows.reduce((s, r) => s + Number(r.betrag_brutto_eur || 0), 0);
+              return (
+                <tr className="table-summary-row">
+                  <td className="table-td" colSpan={4}>Summe ({rows.length})</td>
+                  <td className="table-td text-right tabular-nums text-emerald-700">{fmtEur(total)}</td>
+                  <td className="table-td" />
+                </tr>
+              );
+            }}
             renderRow={(row) => (
               <tr key={row.id} className="table-row-hover">
                 <td className="table-td whitespace-nowrap">{fmtDate(row.datum)}</td>

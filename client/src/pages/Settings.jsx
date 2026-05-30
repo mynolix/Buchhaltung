@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
+import { useAuth } from '../auth/AuthContext.jsx';
 
 const ACCOUNT_TABLE_COLUMNS = [
   { id: 'code', label: 'Code', filterable: true, getValue: (a) => a.code },
@@ -10,6 +11,11 @@ const ACCOUNT_TABLE_COLUMNS = [
 ];
 
 export default function Settings() {
+  const { isOwner } = useAuth();
+  const importInputRef = useRef(null);
+  const [dataMsg, setDataMsg] = useState(null);
+  const [dataErr, setDataErr] = useState(null);
+  const [dataBusy, setDataBusy] = useState(false);
   const [settings, setSettings] = useState({});
   const [banks, setBanks] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -88,6 +94,49 @@ export default function Settings() {
       await reload();
     } catch (err) {
       setAccountsFormMsg(err.message);
+    }
+  }
+
+  async function handleExport() {
+    setDataErr(null);
+    setDataMsg(null);
+    setDataBusy(true);
+    try {
+      const { filename } = await api.exportData();
+      setDataMsg(`Export erstellt: ${filename}`);
+      setTimeout(() => setDataMsg(null), 4000);
+    } catch (e) {
+      setDataErr(e.message);
+    } finally {
+      setDataBusy(false);
+    }
+  }
+
+  async function handleImportFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDataErr(null);
+    setDataMsg(null);
+    if (
+      !confirm(
+        'Achtung: Der Import ERSETZT alle vorhandenen Daten dieses Mandanten ' +
+          '(Konten, Banken, Buchungen, Einstellungen) durch den Inhalt der Datei.\n\n' +
+          'Wirklich fortfahren?'
+      )
+    )
+      return;
+    setDataBusy(true);
+    try {
+      const res = await api.importData(file);
+      const total = Object.values(res.imported || {}).reduce((a, b) => a + Number(b || 0), 0);
+      setDataMsg(`Import erfolgreich: ${total} Datensätze übernommen.`);
+      await reload();
+      setTimeout(() => setDataMsg(null), 5000);
+    } catch (err) {
+      setDataErr(err.message);
+    } finally {
+      setDataBusy(false);
     }
   }
 
@@ -180,6 +229,50 @@ export default function Settings() {
             {saved && <span className="text-sm text-emerald-600">Gespeichert</span>}
           </div>
         </form>
+      </section>
+
+      {/* Datensicherung (Export / Import) */}
+      <section className="card p-5 mb-6">
+        <h2 className="section-title">Datensicherung (Export / Import)</h2>
+        <p className="text-xs text-slate-600 mb-3 leading-relaxed">
+          Exportiert <strong>alle Daten dieses Mandanten</strong> (Kontenrahmen, Banken, Einstellungen,
+          Ausgaben, Rechnungen, Zahlungen, sonstige Einnahmen, Kunden, Checklisten) als JSON-Datei.
+          Diese Datei lässt sich auf einer anderen Instanz wieder importieren.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-secondary" onClick={handleExport} disabled={dataBusy}>
+            {dataBusy ? 'Bitte warten…' : 'Daten exportieren (JSON)'}
+          </button>
+
+          {isOwner ? (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => importInputRef.current?.click()}
+                disabled={dataBusy}
+              >
+                Daten importieren…
+              </button>
+              <span className="text-xs text-rose-700">
+                Import ersetzt die vorhandenen Daten dieses Mandanten.
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-slate-500">
+              Import ist nur für Mandanten-Inhaber/Administratoren verfügbar.
+            </span>
+          )}
+        </div>
+        {dataMsg && <p className="mt-3 text-sm text-emerald-700">{dataMsg}</p>}
+        {dataErr && <p className="mt-3 text-sm text-rose-700 whitespace-pre-line">{dataErr}</p>}
       </section>
 
       <section className="card p-5 mb-6">

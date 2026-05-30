@@ -10,6 +10,7 @@ import { isColumnSortable, useDataTable } from '../hooks/useDataTable.js';
  * @param {string|function} rowKey
  * @param {string} emptyMessage
  * @param {React.ReactNode} [footer] — z. B. <tfoot>…</tfoot>
+ * @param {function} [summaryRow] — (rows) => ReactNode; erhält die aktuell sichtbaren (gefilterten/sortierten) Zeilen und wird in einem <tfoot> als Summenzeile gerendert
  * @param {string} [className]
  * @param {boolean} [selectable] — Checkbox-Spalte + Auswahl
  * @param {Array<string|number>} [selectedIds]
@@ -22,6 +23,7 @@ export default function DataTable({
   rowKey = 'id',
   emptyMessage = 'Keine Einträge',
   footer = null,
+  summaryRow = null,
   className = 'w-full',
   defaultSort = null,
   showFilterRow = true,
@@ -183,6 +185,7 @@ export default function DataTable({
           })}
         </tbody>
         {footer}
+        {summaryRow && rows.length > 0 && <tfoot>{summaryRow(rows)}</tfoot>}
       </table>
     </div>
   );

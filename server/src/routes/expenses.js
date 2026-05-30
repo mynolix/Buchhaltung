@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { db } from '../db.js';
 import { getTenantId } from '../auth/context.js';
+import { withTenantContext } from '../auth/middleware.js';
 import { createExpense, updateExpense, deleteExpensesByYear } from '../services/expenseService.js';
 import {
   runExpenseImport,
@@ -59,7 +60,7 @@ router.get('/import/vorlage.csv', (req, res) => {
   res.send('\ufeff' + line);
 });
 
-router.post('/import', upload.single('file'), async (req, res) => {
+router.post('/import', upload.single('file'), withTenantContext, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ error: 'Datei fehlt (Feld „file“)' });
     const result = await runExpenseImport(req.file.buffer, req.file.originalname || '');

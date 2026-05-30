@@ -197,6 +197,15 @@
     @apply transition-colors hover:bg-brand-50;
   }
 
+  /* Summenzeile (<tfoot>) – hebt sich vom Tabellenkörper ab und bleibt unten sichtbar. */
+  .table-summary-row {
+    @apply bg-slate-100 font-semibold text-slate-900;
+  }
+
+  .table-summary-row .table-td {
+    @apply border-t-2 border-slate-300 border-b-0;
+  }
+
   .tab-btn {
     @apply px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors;
   }

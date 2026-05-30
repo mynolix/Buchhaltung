@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { withTenantContext } from '../auth/middleware.js';
 import { listPaymentYears } from '../services/filterYears.js';
 import {
   runPaymentImport,
@@ -28,7 +29,7 @@ router.get('/import/vorlage.csv', (req, res) => {
   res.send('\ufeff' + line);
 });
 
-router.post('/import', upload.single('file'), async (req, res) => {
+router.post('/import', upload.single('file'), withTenantContext, async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ error: 'Datei fehlt (Feld „file“)' });
     const result = await runPaymentImport(req.file.buffer, req.file.originalname || '');

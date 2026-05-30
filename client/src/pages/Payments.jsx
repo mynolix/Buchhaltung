@@ -61,6 +61,8 @@ export default function Payments() {
   }, [yearsReady, q, filterYear, loadData]);
 
   const totalOffen = items.reduce((s, i) => s + Number(i.offen_eur || 0), 0);
+  const totalBrutto = items.reduce((s, i) => s + Number(i.betrag_brutto_eur || 0), 0);
+  const totalGezahlt = items.reduce((s, i) => s + Number(i.gezahlt_eur || 0), 0);
 
   async function onImportFile(ev) {
     const f = ev.target.files?.[0];
@@ -141,10 +143,18 @@ export default function Payments() {
 
       <section className="card p-5 mb-6">
         <div className="flex flex-wrap items-end gap-4 justify-between">
-          <div className="flex gap-6">
+          <div className="flex gap-6 flex-wrap">
             <div>
               <div className="stat-label">Offene Rechnungen</div>
               <div className="stat-value">{items.length}</div>
+            </div>
+            <div>
+              <div className="stat-label">Summe brutto</div>
+              <div className="stat-value">{fmtEur(totalBrutto)}</div>
+            </div>
+            <div>
+              <div className="stat-label">Bereits gezahlt</div>
+              <div className="stat-value text-emerald-700">{fmtEur(totalGezahlt)}</div>
             </div>
             <div>
               <div className="stat-label">Summe offen</div>
