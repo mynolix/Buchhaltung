@@ -1,0 +1,17 @@
+{
+  "name": "buchhaltung",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Einnahmenüberschussrechnung (EÜR) — SKR03, deutsche Rechtslage",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n server,client -c green,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
